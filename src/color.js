@@ -8,7 +8,6 @@ const {$, hub} = T;
 
 const _ = T.id; // HACK: workaround for xgettext
 const numeric = (x, n = -1, r) => !Number.isFinite(x) || n < 0 ? String(x) : Number(x.toFixed(n)).toString(r);
-const hex = x => numeric(x, 0, 16).padStart(2, '0');
 const denorm = (v, u) => u ? v * u : v;
 const norm = (v, u) => u ? v / u : v;
 
@@ -146,9 +145,9 @@ export default class Color {
         Gr: {unit: 255, info: 'R_GB', desc: _('green')},
         Bl: {unit: 255, info: 'RG_B', desc: _('blue')},
         Al: {unit: 255, info: '=255', desc: _('alpha')},
-        r:  {meta: RGB, stop: 1, span: 1 / 255},
-        g:  {meta: RGB, stop: 1, span: 1 / 255},
-        b:  {meta: RGB, stop: 1, span: 1 / 255},
+        r:  {meta: RGB, stop: 1, step: 1 / 255},
+        g:  {meta: RGB, stop: 1, step: 1 / 255},
+        b:  {meta: RGB, stop: 1, step: 1 / 255},
         Hu: {meta: HSV, stop: 12, unit: 360, info: '_HSL', desc: _('hue')},
         Sl: {meta: HSL, stop: 1, info: 'H_SL', desc: _('saturation')},
         Ll: {meta: HSL, stop: 5, info: 'HS_L', desc: _('lightness')},
@@ -167,8 +166,8 @@ export default class Color {
     };
 
     static Type = new Proxy({
-        x: {desc: _('hex lowercase 2 digits'), show: x => hex(x)},
-        X: {desc: _('hex uppercase 2 digits'), show: x => hex(x).toUpperCase()},
+        x: {desc: _('hex lowercase 2 digits'), show: x => numeric(x, 0, 16).padStart(2, '0')},
+        X: {desc: _('hex uppercase 2 digits'), show: x => numeric(x, 0, 16).padStart(2, '0').toUpperCase()},
         h: {desc: _('hex lowercase 1 digit'), show: x => numeric(x >> 4, 0, 16)},
         H: {desc: _('hex uppercase 1 digit'), show: x => numeric(x >> 4, 0, 16).toUpperCase()},
         f: {desc: _('float with leading zero'), show: (x, n, u) => numeric(norm(x, u), n)},
@@ -209,8 +208,8 @@ export default class Color {
 
     toItems(func) {
         return Color.items.reduce((p, x) => {
-            let {unit, span} = Color.Form[x];
-            return p[$][x](func(x, norm(this.#fmt[x], unit), unit, span));
+            let {unit, step} = Color.Form[x];
+            return p[$][x](func(x, norm(this.#fmt[x], unit), unit, step));
         }, {});
     }
 
@@ -218,9 +217,9 @@ export default class Color {
         let {meta: {set, get}, unit, stop = 1} = Color.Form[form];
         let color = get(this.#fmt);
         return T.array(stop + 1, i => {
-            let step = i / stop;
-            color[form] = denorm(step, unit);
-            return [rtl ? 1 - step : step, ...RGB.tuple(set(color)), 1];
+            let tick = i / stop;
+            color[form] = denorm(tick, unit);
+            return [rtl ? 1 - tick : tick, ...RGB.tuple(set(color)), 1];
         });
     }
 
@@ -246,12 +245,12 @@ export default class Color {
         return `<span ${style}>${T.esc(this.toText(format))}</span>${this.toName(false, ' ')}`;
     }
 
-    toView(text, prefix = '\n', suffix) {
-        return `${text ?? this.toText()}${this.toName(text, prefix, suffix)}`;
+    toView(text = this.toText(), prefix = '\n', suffix) {
+        return `${text}${this.toName(text, prefix, suffix)}`;
     }
 
     toHEX() {
-        return `#${this.#fmt[hub].map(hex).join('')}`;
+        return `#${Uint8Array.from(this.#fmt[hub], Math.round).toHex()}`;
     }
 
     toRGB() {

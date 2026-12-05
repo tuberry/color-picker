@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: tuberry
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import St from 'gi://St';
 import Gio from 'gi://Gio';
 import Meta from 'gi://Meta';
@@ -32,8 +35,8 @@ function addDebugButton() {
     lg._evaluate(`Me = Main.extensionManager.lookup("${uuid}").stateObj; let {hub: me} = Me; me`);
     METRICS.Bye.description += uuid;
     btn.menu[$$].addMenuItem([
-        ['Looking Glass', () => lg.open()],
         ['Debug Exit', () => Meta.Context.prototype.terminate.call(global.context)],
+        ['Looking Glass', () => lg.open()],
         new PopupMenu.PopupSwitchMenuItem('Extension', EM.lookup(uuid).enabled)[$]
             .connect('toggled', (_a, state) => state ? EM.enableExtension(uuid) : EM.disableExtension(uuid)),
         ['Preference', (() => EM.openExtensionPrefs(uuid, '', {}))[$].call()],

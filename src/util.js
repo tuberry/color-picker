@@ -72,9 +72,9 @@ export function* chunk(list, step = 2, from = 0, to = list.length) { // https://
 
 export function search(needle, haystack) { // non unicode safe: https://github.com/bevacqua/fuzzysearch/issues/18
     let i = 0, j = -1, n = needle.length, k;
-    out: for(let char, m = haystack.length; i < n; i++) {
-        char = needle[i];
-        while(++j < m) if(haystack[j] === char) { k ??= j; continue out; }
+    out: for(let code, m = haystack.length; i < n; i++) {
+        code = needle.charCodeAt(i);
+        while(++j < m) if(haystack.charCodeAt(j) === code) { k ??= j; continue out; }
         return;
     }
     return (i = j - n - k + 1) && (j = haystack.indexOf(needle, k)) > 0 ? [j, 0] : [k, i]; // [index, error]

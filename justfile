@@ -35,6 +35,7 @@ translate po=`echo "${LANG%%.*}"`: (_setup '-Dversion=false -Dminify=false')
     printf "\n\e[1;3%sm%s:\e[0m %s\n" "$([ "$(echo "$stt" | grep -oE '[0-9]+' | wc -l)" -gt 1 ] && echo "3" || echo "2")" "$out" "$stt"
 
 # run the linters to format sources
+[group('misc')]
 lint:
     {{ env('_GSED_JS_PACKAGE_MANAGER', 'npx') }} eslint --fix src
     # just --fmt
@@ -48,6 +49,7 @@ alias debug := debug-local
 # debug extension with a local session
 [group('debug')]
 debug-local *args: _debug-install
+    # ISSUE: https://gitlab.gnome.org/GNOME/gnome-shell/-/work_items/9420
     dbus-run-session -- gnome-shell --devkit {{ args }}
 
 # debug prefs with the local session
@@ -86,6 +88,7 @@ toolbox: && _toolbox-update-gnome-shell
     fi
 
     toolbox create "{{ _toolbox }}" --image "{{ _toolimg }}"
+    podman image prune -fa
 
     if [ -n "${cid:-}" ] && pids=$(flatpak run --command=gsettings app.devsuite.Ptyxis get org.gnome.Ptyxis profile-uuids 2>/dev/null); then
         for pid in $(echo "$pids" | tr -d "],'["); do
@@ -162,9 +165,9 @@ _toolbox := env('_GSED_TOOLBOX_CONTAINER_NAME', 'gnome-shell-devel') # the same 
 [private]
 _toolimg := 'registry.gitlab.gnome.org/gnome/gnome-shell/toolbox:main' # https://gitlab.gnome.org/GNOME/gnome-shell/container_registry/2626
 [private]
-_toolenv := ['env', 'GTK_A11Y=none', 'GDK_DEBUG=no-portals', 'ADW_DISABLE_PORTAL=1', f'_GSED_DEVKIT_DCONF_PATH={{ env('_GSED_DEVKIT_DCONF_PATH') }}', `echo ":$XDG_DATA_DIRS:" | grep -q ":/usr/share/:" || echo XDG_DATA_DIRS="${XDG_DATA_DIRS:+$XDG_DATA_DIRS:}/usr/share/"`]
+_toolenv := ['env', 'GTK_A11Y=none', f'_GSED_DEVKIT_DCONF_PATH={{ env('_GSED_DEVKIT_DCONF_PATH') }}', `echo ":$XDG_DATA_DIRS:" | grep -q ":/usr/share/:" || echo XDG_DATA_DIRS="${XDG_DATA_DIRS:+$XDG_DATA_DIRS:}/usr/share/"`]
 # _GSED_DEVKIT_DCONF_PATH: DConf keyfile settings for temporary sessions, such as setting the default shell for the GNOME Console
-# GTK_A11Y*: ignore Atspi errors, flatpak Document portal issues, speed up startup, etc. see also https://gitlab.gnome.org/GNOME/mutter/-/merge_requests/5095
+# GTK_A11Y*: ignore Atspi errors, speed up startup, etc. cf. https://gitlab.gnome.org/GNOME/mutter/-/merge_requests/5095
 # XDG_DATA_DIRS: for non-FHS hosts like NixOS
 
 _uuid() := f'cat "./{{ _builddir }}/res/data/metadata.json" | {{ jq("uuid") }}'
