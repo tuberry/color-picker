@@ -62,6 +62,10 @@ Icon=face-monkey
 Name=Color Picker
 ```
 
+#### Portal
+
+Also replaced the default implementation of [PickColor] portal.
+
 ## Contributions
 
 Feel free to open issues/discussions in the repo for any questions or ideas, **particularly before making significant changes or introducing new features**.
@@ -79,5 +83,5 @@ just --list
 
 [license]: https://img.shields.io/badge/license-GPLv3+-green.svg
 [EGO]: https://extensions.gnome.org/extension/3396/color-picker/
-[Screenshot]: https://github.com/flatpak/xdg-desktop-portal/blob/main/data/org.freedesktop.portal.Screenshot.xml
+[PickColor]: https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Screenshot.html#pickcolor
 [PowerToys]: https://learn.microsoft.com/en-us/windows/powertoys/color-picker#managing-color-formats

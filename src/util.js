@@ -97,14 +97,14 @@ export function enrol(klass, pspec, param) {
     return meta.length ? GObject.registerClass(Object.assign(...meta), klass) : GObject.registerClass(klass);
 }
 
-export function homolog(cat, dog, keys, cmp = (x, y, _k) => x === y) { // cat, dog: JSON-compatible object, NOTE: https://github.com/tc39/proposal-composites
+export function homolog(cat, dog, keys, cmp = (x, y, _k) => x === y) { // cat, dog: JSON-compatible object, cf. https://github.com/tc39/proposal-composites
     let list = (f, x, y) => x.length === y.length && f(x),
         dict = keys ? f => f(keys) : (f, x, y) => list(f, Object.keys(x), Object.keys(y)),
         kind = (x, y) => (t => t === kindof(y) ? t : NaN)(kindof(x));
     return Y(f => (a, b, k) => {
         switch(kind(a, b)) {
-        case 'array': return list(() => a.every((x, i) => f(x, b[i])), a, b);
-        case 'object': return dict(xs => xs.every(x => f(a[x], b[x])), a, b);
+        case 'array': return list(() => a.every((x, i) => f(x, b[i], i)), a, b);
+        case 'object': return dict(xs => xs.every(x => f(a[x], b[x], x)), a, b);
         default: return cmp(a, b, k);
         }
     })(cat, dog);

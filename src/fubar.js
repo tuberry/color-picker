@@ -11,6 +11,7 @@ import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as Config from 'resource:///org/gnome/shell/misc/config.js';
 import * as Signals from 'resource:///org/gnome/shell/misc/signals.js';
 import * as FileUtils from 'resource:///org/gnome/shell/misc/fileUtils.js';
 import * as Extensions from 'resource:///org/gnome/shell/extensions/extension.js';
@@ -219,8 +220,11 @@ export class Setting {
         return color[$][hub](function (f = a => theme().get_accent_color()[0][$].alpha(a)) { return alpha < 0 ? this : f(alpha); });
     }
 
-    constructor(gset) {
+    constructor(gset, migration) {
         this[hub] = T.str(gset) ? new Gio.Settings({schema: gset}) : gset;
+        migration?.[$_](({[hub]: ver = -1}) => { if(ver < parseInt(Config.PACKAGE_VERSION.split('.')[0]) - 2) throw Error('Obsolete migration'); })[$]
+            .forEach(([old, neo, endo = T.id]) => this[hub].get_user_value(old)?.[$_](it => this[hub].set_value(neo, endo(it))))
+            .forEach(([old]) => this[hub].reset(old));
     }
 
     get hub() { return this[hub]; }
@@ -244,7 +248,7 @@ export class Setting {
                 T.unit(ring, Object.values).flatMap(args => {
                     let [keys, turn, back, init] = T.unit(args);
                     let [key, field = keys] = T.unit(keys);
-                    if(key in host) throw TypeError(`key conflict: ${key}`);
+                    if(key in host) throw Error(`Key conflict: ${key}`);
                     let call = (f, x) => (v => v === undefined ? x : v)(f(x, key)),
                         pipe = (f, g) => f ? () => call(f, g()) : g, // NOTE: https://github.com/tc39/proposal-pipeline-operator
                         read = pipe(turn, () => this[hub].get_value(field).recursiveUnpack()),

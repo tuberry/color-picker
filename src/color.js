@@ -245,7 +245,7 @@ export default class Color {
         return `<span ${style}>${T.esc(this.toText(format))}</span>${this.toName(false, ' ')}`;
     }
 
-    toView(text = this.toText(), prefix = '\n', suffix) {
+    toDisplay(text = this.toText(), prefix = '\n', suffix) {
         return `${text}${this.toName(text, prefix, suffix)}`;
     }
 

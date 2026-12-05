@@ -285,15 +285,15 @@ msgstr "百分数"
 msgid "Others"
 msgstr "其它"
 
-#: src/extension.js:534
+#: src/extension.js:535
 msgid "Default format"
 msgstr "默认格式"
 
-#: src/extension.js:557
+#: src/extension.js:558
 msgid "Color picked"
 msgstr "已拾取颜色"
 
-#: src/extension.js:564
+#: src/extension.js:565
 #, javascript-format
 msgid "%s is picked."
 msgstr "已拾取%s。"

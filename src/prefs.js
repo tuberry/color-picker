@@ -45,7 +45,7 @@ class PrefsBasic extends UI.Page {
     $buildWidgets() {
         return this.$lap(
             [new UI.Check(K.COPY), [_('_Automatically copy'), _('Copy the color to clipboard after picking')]],
-            [new UI.Check(K.STRY), [_('_Enable systray'), _('Secondary click to open menu')], new UI.Help(({h, k}) => [h(_('Menu shortcuts')), [
+            [new UI.Check(K.TRAY), [_('_Enable systray'), _('Secondary click to open menu')], new UI.Help(({h, k}) => [h(_('Menu shortcuts')), [
                 [_('toggle history/collection'), k('Shift_R')],
                 [_('trigger toolbar button'), k('<alt>1...9')],
             ], h(_('Menu item shortcuts')), [

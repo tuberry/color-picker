@@ -27,7 +27,7 @@ export const Key = {
     FMTS:  'default-format',
     PVW:   'enable-preview',
     PVWR:  'preview-radius',
-    STRY:  'enable-systray',
+    TRAY:  'enable-systray',
     KEY:   'enable-shortcut',
     NAME:  'show-color-name',
     OKLCH: 'oklch-formatter',

@@ -13,6 +13,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Slider from 'resource:///org/gnome/shell/ui/slider.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import * as BoxPointer from 'resource:///org/gnome/shell/ui/boxpointer.js';
+import * as Screenshot from 'resource:///org/gnome/shell/ui/screenshot.js';
 import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 
 import * as T from './util.js';
@@ -229,12 +230,14 @@ class ColorArea extends St.Widget {
         this.Preview = {LOUPE: 0, LABEL: 1};
     }
 
-    constructor(set, once, color) {
+    $ptr = global.stage.context.get_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
+
+    constructor(set, once, color, captor) {
         super({reactive: true, styleClass: 'screenshot-ui-screen-screenshot'})[$]
-            .$buildWidgets(color)[$].$bindSettings(set, once)[$].$buildSources().$initContents();
+            .$buildWidgets(color)[$].$bindSettings(set, once)[$].$buildSources().$initContents(captor);
     }
 
-    $buildWidgets(color) {
+    $buildWidgets($color) {
         Main.layoutManager.addTopChrome(this);
         Main.pushModal(this, {actionMode: Shell.ActionMode.POPUP});
         Main.uiGroup.set_child_above_sibling(Main.messageTray, this); // show notifications in persistent mode
@@ -244,9 +247,8 @@ class ColorArea extends St.Widget {
                 new Clutter.MotionController()[$$].connect(['enter', 'motion'].map(signal => [signal, (_c, _s, x, y) => this.$pick(x, y)])),
                 new Clutter.ScrollController({flags: Clutter.ScrollControllerFlags.DISCRETE | Clutter.ScrollControllerFlags.SCROLL_VERTICAL})[$]
                     .connect('scroll', (_c, _p, _s, _x, dy) => this.$zoomPreview(Math.sign(-dy)))])[$]
-            .connect('popup-menu', () => this.$src.editor.hub?.summon(this.$src.viewer.hub?.extent() ?? F.cursor(this.$coords))).set({
-                $color: color, $ptr: global.stage.context.get_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE),
-            });
+            .connect('popup-menu', () => this.$src.editor.hub?.summon(this.$src.viewer.hub?.extent() ?? F.cursor(this.$coords)))
+            .set({$color});
     }
 
     $bindSettings(set, once) {
@@ -264,25 +266,25 @@ class ColorArea extends St.Widget {
     $buildSources() {
         let viewer = new F.Source(() => this.$genViewer(), this[K.PVW]),
             cursor = new F.Source((x = this.cursor) => x && global.stage.get_grab_actor()?.set_cursor_type(x),
-                () => global.stage.get_grab_actor()?.set_cursor_type(Clutter.CursorType.DEFAULT), true),
+                () => global.stage.get_grab_actor()?.set_cursor_type(Clutter.CursorType.DEFAULT)),
             editor = new F.Source(() => new ColorMenu(this.$color)[$$].connect([
                 ['color-changed', () => this.$src.viewer.hub?.bin.child.setup(this.$color)],
-                ['open-state-changed', (_x, open) => this.$src.cursor.toggle(!open)],
-                ['menu-closed', x =>  T.steal(x, hub) && this.$submit()], // submit after closing to avoid UAF in non persistent mode
+                ['open-state-changed', (_x, open) => this.$src.cursor?.toggle(!open)],
+                ['menu-closed', x => T.steal(x, hub) && this.$submit()], // submit after closing to avoid UAF in non persistent mode
             ]), this[K.MENU]);
         this.$src = F.Source.tie(this, {viewer, cursor, editor});
     }
 
-    async $initContents() {
-        let [content, scale] = await new Shell.Screenshot().screenshot_stage_to_content(),
+    async $initContents(captor = new Shell.Screenshot()) {
+        let [content, scale] = await captor.screenshot_stage_to_content(),
             texture = content.get_texture(),
             width = texture.get_width() - 1,
             height = texture.get_height() - 1;
         this.set({
             content, $scale: scale, $pick: function (u, v) {
                 this.$coords = [u, v];
-                let x = Math.round(u * scale),
-                    y = Math.round(v * scale),
+                let x = Math.min(width, Math.round(u * scale)),
+                    y = Math.min(height, Math.round(v * scale)),
                     stream = Gio.MemoryOutputStream.new_resizable(); // HACK: workaround for https://gitlab.gnome.org/GNOME/mutter/-/work_items/3621
                 Shell.Screenshot.composite_to_stream(texture, x, y, 1, 1, scale, null, 0, 0, 1, stream).then(pixbuf => {
                     this.$color.fromPixels(pixbuf.get_pixels());
@@ -298,7 +300,7 @@ class ColorArea extends St.Widget {
             swt = new Shell.SquareBin({styleClass: 'color-picker-view-swatch'})[$]
                 .add_constraint(new Clutter.BindConstraint({source: txt, coordinate: Clutter.BindCoordinate.HEIGHT})),
             box = new St.BoxLayout({styleClass: 'color-picker-view-box'})[$_](it => it[$$].add_child([swt, txt])[$]
-                .setup(x => { swt.set_style(`background-color: ${x.toHEX()}`); F.marks(txt, x.toView()); })),
+                .setup(x => { swt.set_style(`background-color: ${x.toHEX()}`); F.marks(txt, x.toDisplay()); })),
             ret = new BoxPointer.BoxPointer(St.Side.TOP)[$_](it => { Main.layoutManager.addTopChrome(it); it.bin.set_child(box); }),
             csr = new Clutter.Actor({effect: vfx})[$_](it => Main.layoutManager.addTopChrome(F.Source.tie(ret, it)));
         return ret[$].set({
@@ -499,7 +501,7 @@ class ColorPicker extends F.Mortal {
             [K.COPY, x => x ? [] : null],
             [K.DBUS, null, x => this.$src.dbus.toggle(x)],
             [K.KEY,  null, x => this.$src.keys.toggle(x)],
-            [K.STRY, null, x => this.$src.tray.toggle(x)],
+            [K.TRAY, null, x => this.$src.tray.toggle(x)],
             [K.FMT,  null, x => this.$onEnableFormatSet(x)],
             [K.FMTS, null, x => this.$src.tray.hub?.$menu.fmts?.choose(x)],
             [K.SNDS, x => `${global.datadir}/sounds/${x === ColorPicker.Sound.COMPLETE ? 'complete' : 'screen-capture'}.oga`],
@@ -507,10 +509,13 @@ class ColorPicker extends F.Mortal {
     }
 
     $buildSources() {
-        let tray = new F.Source(() => this.$genSystray(), this[K.STRY]),
+        let tray = new F.Source(() => this.$genSystray(), this[K.TRAY]),
             keys = new F.Source.Keys(this.$set.hub, K.KEYS, () => this.summon(), this[K.KEY]),
             area = new F.Source((hooks, ...args) => new ColorArea(...args)[$$].connect(hooks), false),
-            dbus = new F.Source.DBus(this, 'ColorPicker', this[K.DBUS]);
+            dbus = new F.Source(() => [new F.Source.Injector(Screenshot.PickPixel.prototype, 'pickAsync', a => {
+                a[$].destroy()._previewCursor.destroy(); // cuckoo
+                return this.invoke(null, a._screenshot).then(x => Cogl.Color.from_string(x.toHEX())[1]);
+            }), new F.Source.DBus(this, 'ColorPicker')], F.drop, this[K.DBUS]);
         this.$src = F.Source.tie(this, {tray, area, keys, dbus});
     }
 
@@ -534,33 +539,33 @@ class ColorPicker extends F.Mortal {
         return new ColorTray(this.$set, this.$formats, () => this.summon(), this[K.FMT] ? this.$genFormatItem() : null);
     }
 
-    pick(inform) {
+    invoke(inform, captor) {
         return new Promise((resolve, reject) => {
             if(this.$src.area.active) throw Error('busy');
             this.$src.tray.hub?.add_style_pseudo_class('state-busy');
             this.$src.area.summon([
                 ['submit-pick', (_a, color) => (inform ?? resolve)(color)],
                 ['finish-pick', (_a, aborted) => { this.dispel(); if(aborted) reject(Error('aborted')); else if(inform) resolve(); }],
-            ], this.$set, !inform, new Color((this[K.FMT] ? this[K.FMTS] : Format.HEX) << 24, this.$formats));
+            ], this.$set, !inform, new Color((this[K.FMT] ? this[K.FMTS] : Format.HEX) << 24, this.$formats), captor);
         });
     }
 
     summon() {
-        this.pick(color => {
+        this.invoke(color => {
             let text = color.toText();
             this[K.COPY]?.push(text);
             this.$src.tray.hub?.addHistory(color.toRaw());
             if(this[K.SND]) global.display.get_sound_player().play_from_file(T.fopen(this[K.SNDS]), _('Color picked'), null);
             if(!this[K.NTF]) return;
             let gicon = Gio.BytesIcon.new(T.encode(`<svg width="64" height="64" fill="${color.toHEX()}" viewBox="0 0 1 1">
-    <rect width=".75" height=".75" x=".125" y=".125" rx=".15"/></svg>`));
+                <rect width=".75" height=".75" x=".125" y=".125" rx=".15"/></svg>`));
             if(this[K.NTFS] === ColorPicker.Notify.MSG) {
                 let title = F.me().metadata.name,
                     source = MessageTray.getSystemSource(),
-                    body = _('%s is picked.').format(color.toView(text, '\u{3014}', '\u{3015}'));
+                    body = _('%s is picked.').format(color.toDisplay(text, '\u{3014}', '\u{3015}'));
                 source.addNotification(new MessageTray.Notification({gicon, source, title, body, isTransient: true}));
             } else {
-                Main.osdWindowManager.showAll(gicon, color.toView(text));
+                Main.osdWindowManager.showAll(gicon, color.toDisplay(text));
             }
         }).catch(T.nop);
     }
@@ -573,8 +578,7 @@ class ColorPicker extends F.Mortal {
     }
 
     PickAsync(_p, invocation) {
-        F.Source.DBus.respond(invocation, () => this.pick().then(x => T.pickle([{color: T.pickle(x.toRGB(), '(ddd)')}], '(a{sv})'))
-            .catch(() => { throw new Gio.IOErrorEnum({code: Gio.IOErrorEnum.CANCELLED, message: 'Operation cancelled'}); }));
+        F.Source.DBus.respond(invocation, () => this.invoke().then(x => T.pickle([x.toText()], '(s)')));
     }
 
     RunAsync(_p, invocation) {
@@ -582,10 +586,4 @@ class ColorPicker extends F.Mortal {
     }
 }
 
-export default class extends F.Extension {
-    $klass = ColorPicker;
-    // API: Main.extensionManager.lookup('color-picker@tuberry').stateObj.pickAsync().then(log).catch(logError)
-    pickAsync() {
-        return Promise.try(() => this[hub].pick()).then(x => Cogl.Color.from_string(x.toHEX())[1]);
-    }
-}
+export default class extends F.Extension { $klass = ColorPicker; }
