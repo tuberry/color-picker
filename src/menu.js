@@ -16,7 +16,7 @@ import * as F from './fubar.js';
 const {$, $$, $_} = T;
 
 export function upsert(table, insert, list, update, spread = x => x._getMenuItems?.() ?? Iterator.from(x)) {
-    let items = T.unit(spread(table), x => x.toArray());
+    let items = T.unit(spread(table), Array.from);
     let delta = list.length - items.length;
     if(delta > 0) while(delta-- > 0) insert(table);
     else while(delta < 0) items.at(delta++).destroy();
@@ -36,7 +36,7 @@ export class Icon extends St.Icon {
         this.wrap = icon => (T.str(icon) ? new String(icon ?? '') : icon)[$].$gicon(true);
     }
 
-    constructor(icon) { // HACK: ? revert for stale TextureCache since GNOME 50, see also https://gitlab.gnome.org/GNOME/gnome-shell/-/issues/1997
+    constructor(icon) { // HACK: ? revert for stale TextureCache since GNOME 50, cf. https://gitlab.gnome.org/GNOME/gnome-shell/-/issues/1997
         super({iconName: T.str(icon) ? String(icon) : null})[$$].bind_property_full(icon?.$gicon && [['icon-name', this, 'fallback-gicon', T.SYNC,
             (_b, x) => [true, x && Gio.Icon.new_for_string(`resource:///org/gnome/shell/icons/scalable/status/${x}.svg`)], null]]);
     }
@@ -89,15 +89,17 @@ export class Button extends St.Button {
         this.$src = F.Source.tie(this, {
             tip: new F.Source(() => {
                 let ret = new BoxPointer.BoxPointer(St.Side.TOP)[$].set({visible: false, styleClass: 'popup-menu-boxpointer'}),
-                    show = new F.Source.Timer(() => [() => ret[$_](it =>
-                        F.offstage(it) && Main.layoutManager.addTopChrome(it))[$].setPosition(this, 0.1).open(BoxPointer.PopupAnimation.FULL),
-                    250], true, () => F.offstage(ret) || Main.layoutManager.removeChrome(ret[$].close(BoxPointer.PopupAnimation.FADE))),
+                    show = new F.Source(() => [
+                        new F.Source.Timer(() => ret[$_](it => F.offstage(it) && Main.layoutManager.addTopChrome(it))[$]
+                            .setPosition(this, 0.1).open(BoxPointer.PopupAnimation.FULL), 250),
+                        new F.Source(T.nop, () => F.offstage(ret) || Main.layoutManager.removeChrome(ret[$].close(BoxPointer.PopupAnimation.FADE))),
+                    ], F.drop),
                     hover = new F.Source.Handler(this, 'notify::hover', x => show.toggle(x.hover));
                 F.Source.tie(ret, show, hover);
                 ret.bin.set_child(new St.Label({styleClass: 'dash-label'}));
                 ret.$update = () => ret.bin.child.set_text(this.$meta.tip);
                 return ret;
-            }),
+            }, false),
         });
     }
 
@@ -153,7 +155,7 @@ export class ToolItem extends PopupMenu.PopupBaseMenuItem {
     }
 
     setup([tool, styleClass]) {
-        if(this.$tool) F.free(this, this.$tool);
+        if(this.$tool) F.drop(this, this.$tool);
         this.$tool = T.unit(tool, Object.entries).flatMap(([k, v]) => {
             if(k in this) throw Error(`key conflict: ${k}`);
             else return v ? [(this.add_child(this[k] = new Button(...v)[$].set({xExpand: true, styleClass})), k)] : [];
@@ -200,10 +202,9 @@ export class DatumItemBase extends PopupMenu.PopupMenuItem {
     }
 
     constructor(label, icon, func, datum) {
-        super('')[$].can_focus(false)[$$].$onActivate(func && [[func]])[$$].setup(datum && [[datum]])[$]
-            .connect('destroy', x => { if(x.active || x.label.has_key_focus() || x.$btn.has_key_focus()) x._getTopMenu()?.actor.grab_key_focus(); })[$]
-            .add_child(this.$btn = new Button(() => this.$onClick())[$].set({styleClass: icon}))
-            .label[$].add_style_class_name(label).set({xExpand: true, canFocus: true});
+        super('')[$].can_focus(false)[$].add_child(this.$btn = new Button(() => this.$onClick())[$].set({styleClass: icon}))[$]
+            .connect('destroy', x => { if(x.active || Iterator.from(x).some(y => y.has_key_focus())) x._getTopMenu()?.actor.grab_key_focus(); })[$$]
+            .$onActivate(func && [[func]])[$$].setup(datum && [[datum]]).label[$].add_style_class_name(label).set({xExpand: true, canFocus: true});
     }
 
     $activateTail() {

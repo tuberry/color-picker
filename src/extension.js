@@ -97,7 +97,7 @@ class ColorMenu extends PopupMenu.PopupMenu {
             HEX: this.$genTitleItem(),
             RGB: new M.Separator(), r, g, b,
             HSL: new M.Separator(), Hu, Sl, Ll,
-            OKLCH: new M.Separator(), Lo, Co, Ho, // NOTE: irregular space differs from RGB/HSL, see also https://oklch.com/
+            OKLCH: new M.Separator(), Lo, Co, Ho, // NOTE: irregular space differs from RGB/HSL, cf. https://oklch.com/
             custom: this.$genCustomSection(),
         }); // TODO: ? replace HSL and OKLCH with OKHSL, see https://github.com/w3c/csswg-drafts/issues/8659 & https://bottosson.github.io/posts/colorpicker/
         Main.layoutManager.addTopChrome(this.actor[$].hide()[$].add_style_class_name('color-picker-menu')[$]
@@ -150,12 +150,12 @@ class LoupeEffect extends Clutter.Effect {
             .set_layer_filters(0, Cogl.PipelineFilter.NEAREST, Cogl.PipelineFilter.NEAREST)[$]
             .set_layer_null_texture(1)[$] // HACK: workaround to get standard cogl_tex_coord_in with empty layer1
             .add_snippet(Cogl.Snippet.new(Cogl.SnippetHook.FRAGMENT, /* glsl */ `
-                uniform vec4 u_args[3];
+                uniform vec4 u_forms[3];
                 uniform mat4 cogl_texture_matrix[2];
-                #define edge(d, a) smoothstep(a, -(a), d)
+                float edge(float d, float a) { return 1. - smoothstep(-a, a, d); }
             `, /* glsl */ `
                 mat4 M = cogl_texture_matrix[0];
-                vec4 P[3] = u_args;
+                vec4 P[3] = u_forms;
                 vec2 S = P[0].xy; // u_size
                 vec2 T = P[0].zw; // u_center
                 vec3 C = P[1].rgb; // u_color
@@ -173,7 +173,7 @@ class LoupeEffect extends Clutter.Effect {
 
                 vec2 xy = abs(uv - T);
                 float cell = max(xy.x, xy.y) - W * .5;
-                xy = fwidth(uv);
+                xy = max(fwidth(uv), .001);
                 float aa = max(xy.x, xy.y) * A;
                 xy = abs(fract(uv / W + .5) - .5) * W;
                 float grid = edge(min(xy.x, xy.y) - L, aa);
@@ -186,7 +186,7 @@ class LoupeEffect extends Clutter.Effect {
 
                 cogl_color_out = ret;
             `));
-        this.$location = this.$pipeline.get_uniform_location('u_args');
+        this.$location = this.$pipeline.get_uniform_location('u_forms');
     }
 
     vfunc_paint_node(node) {
@@ -203,12 +203,12 @@ class LoupeEffect extends Clutter.Effect {
                 s = Math.round((zoom + 4) * this.$scale) * 2,
                 w = s * c,
                 h = s * d,
-                u = s * (x - a + .5),
-                v = s * (y - b + .5),
-                r = s * Math.hypot(n - .5, .5);
+                u = s * (x - a + 0.5),
+                v = s * (y - b + 0.5),
+                r = s * Math.hypot(n - 0.5, 0.5);
             this.actor[$].set_size(w, h).set_position(pointer[0] - u, pointer[1] - v);
             this.$pipeline.set_layer_texture(0, Cogl.SubTexture.new(texture.get_context(), texture, a, b, c, d));
-            this.$pipeline.set_uniform_float(this.$location, 4, 3, [w, h, u, v, ...color.toRGB(), s, r, Math.round(s / 10), scale > 1 ? .5 : 0]);
+            this.$pipeline.set_uniform_float(this.$location, 4, 3, [w, h, u, v, ...color.toRGB(), s, r, Math.round(s / 10), scale > 1 ? 0.5 : 0]);
             this.set_enabled(true);
         } else {
             this.set_enabled(false);
@@ -338,8 +338,8 @@ class ColorArea extends St.Widget {
     }
 
     $moveBy(dx, dy, actor) {
-        let step = (F.held(actor, Clutter.ModifierType.CONTROL_MASK) ? 8 : 1) / this.$scale;
-        this.$ptr.notify_relative_motion(global.get_current_time(), dx * step, dy * step);
+        let delta = (F.held(actor, Clutter.ModifierType.CONTROL_MASK) ? 8 : 1) / this.$scale;
+        this.$ptr.notify_relative_motion(global.get_current_time(), dx * delta, dy * delta);
     }
 
     $onKeyPress(actor) {
@@ -423,9 +423,7 @@ class ColorTray extends M.Systray {
         this.$set = set.tie(this, [
             [K.TICN, x => this.$icon.set_icon_name(x || 'color-select-symbolic')],
             [K.MNSZ, x => { this.$tint = x > 0; }, () => this.$onMenuSizeSet(this.$tint)],
-        ], [
-            [K.MNTP, x => !!x, x => this.$menu.tool.star?.toggleState(x)], K.CLCT, K.HIST,
-        ], null, () => this.$onColorsSet());
+        ], [[K.MNTP, x => !!x, x => this.$menu.tool.star?.toggleState(x)], K.CLCT, K.HIST], null, () => this.$onColorsSet());
     }
 
     $onMenuSizeSet(tint) {
@@ -511,8 +509,8 @@ class ColorPicker extends F.Mortal {
     $buildSources() {
         let tray = new F.Source(() => this.$genSystray(), this[K.STRY]),
             keys = new F.Source.Keys(this.$set.hub, K.KEYS, () => this.summon(), this[K.KEY]),
-            area = new F.Source((hooks, ...args) => new ColorArea(...args)[$$].connect(hooks)),
-            dbus = new F.Source.DBus(this, 'org.gnome.Shell.Extensions.ColorPicker', '/org/gnome/Shell/Extensions/ColorPicker', this[K.DBUS]);
+            area = new F.Source((hooks, ...args) => new ColorArea(...args)[$$].connect(hooks), false),
+            dbus = new F.Source.DBus(this, 'ColorPicker', this[K.DBUS]);
         this.$src = F.Source.tie(this, {tray, area, keys, dbus});
     }
 
