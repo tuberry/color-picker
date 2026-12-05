@@ -13,17 +13,17 @@ import * as T from './util.js';
 import Color from './color.js';
 import {Key as K, Preset, HEX} from './const.js';
 
+const {_, _G} = UI;
 const {$, $$, $_, hub} = T;
-const {_, _G, getv, setv} = UI;
 
 class Key extends UI.DialogButtonBase {
     static {
         T.enrol(this);
     }
 
-    constructor(param) {
-        super(null, new Adw.ShortcutLabel({disabledText: _('(Key)')}), true, param)
-            .bind_property(getv, this.$btn.child, 'accelerator', GObject.BindingFlags.DEFAULT);
+    constructor(field, param) {
+        super(field, null, new Adw.ShortcutLabel({disabledText: _('(Key)')}), true, param)
+            .bind_property(UI.slot, this.$btn.child, 'accelerator', GObject.BindingFlags.DEFAULT);
     }
 
     $genDialog() {
@@ -43,53 +43,31 @@ class PrefsBasic extends UI.Page {
     }
 
     $buildWidgets() {
-        return [
-            [K.MKEY, new Key()],
-            [K.QKEY, new Key()],
-            [K.KEYS, new UI.Keys()],
-            [K.COPY, new UI.Check()],
-            [K.DBUS, new UI.Check()],
-            [K.KEY,  new UI.Check()],
-            [K.MENU, new UI.Check()],
-            [K.NTF,  new UI.Check()],
-            [K.PRST, new UI.Check()],
-            [K.PVW,  new UI.Check()],
-            [K.SND,  new UI.Check()],
-            [K.STRY, new UI.Check()],
-            [K.NTFS, new UI.Drop([_('MSG'), _('OSD')])],
-            [K.PVWS, new UI.Drop([_('Loupe'), _('Label')])],
-            [K.TICN, new UI.Icon(null, {tooltipText: _('Systray icon')})],
-            [K.MNSZ, new UI.Spin(0, 16, 1, '', _('History and collection size'))],
-            [K.SNDS, new UI.Drop([_('Screenshot'), _('Complete')], _('Sound effect'))],
-        ];
-    }
-
-    $buildUI() {
-        return [
-            [K.COPY, [_('_Automatically copy'), _('Copy the color to clipboard after picking')]],
-            [K.STRY, [_('_Enable systray'), _('Secondary click to open menu')], new UI.Help(({h, k}) => [h(_('Menu shortcuts')), [
+        return this.$lap(
+            [new UI.Check(K.COPY), [_('_Automatically copy'), _('Copy the color to clipboard after picking')]],
+            [new UI.Check(K.STRY), [_('_Enable systray'), _('Secondary click to open menu')], new UI.Help(({h, k}) => [h(_('Menu shortcuts')), [
                 [_('toggle history/collection'), k('Shift_R')],
                 [_('trigger toolbar button'), k('<alt>1...9')],
             ], h(_('Menu item shortcuts')), [
                 [_('copy color'), k('space Return'), _('primary click')],
                 [_('remove color'), k('BackSpace Delete'), _('middle click')],
                 [_('trigger tail button'), k('Control_L'), _('secondary click')],
-            ]]), K.TICN, K.MNSZ],
-            [K.KEY,  [_('E_nable shortcut'), _('Primary click or press Enter / Space key to pick')], K.KEYS],
-            [K.MENU, [_('F_ormat menu'), _('Middle click or press Menu key to open')], K.MKEY],
-            [K.PRST, [_('_Persistent mode'), _('Secondary click or press Esc key to quit')], K.QKEY],
-            [K.PVW,  [_('P_review style'), _('Press arrow keys / wasd / hjkl to move by pixel and hold Ctrl key to accelerate')],
+            ]]), new UI.Icon(K.TICN, null, {tooltipText: _('Systray icon')}), new UI.Spin(K.MNSZ, 0, 16, 1, '', _('History and collection size'))],
+            [new UI.Check(K.KEY),  [_('E_nable shortcut'), _('Primary click or press Enter / Space key to pick')], new UI.Keys(K.KEYS)],
+            [new UI.Check(K.MENU), [_('F_ormat menu'), _('Middle click or press Menu key to open')], new Key(K.MKEY)],
+            [new UI.Check(K.PRST), [_('_Persistent mode'), _('Secondary click or press Esc key to quit')], new Key(K.QKEY)],
+            [new UI.Check(K.PVW),  [_('P_review style'), _('Press arrow keys / wasd / hjkl to move by pixel and hold Ctrl key to accelerate')],
                 new UI.Help(({h, k}) => [h(_('Shortcuts')), [
                     [_('toggle loupe'), k('<shift>'), _('scroll')],
                     [_('zoom loupe'), k('minus equal'), _('scroll')],
                     [_('resize loupe'), k('bracketleft bracketright')],
-                ]]), K.PVWS],
-            [K.NTF,  [_('No_tification style'), _('Notify the color after picking')], K.NTFS],
-            [K.SND,  [_('Not_ification sound'), _('Play the sound after picking')], K.SNDS],
-            [K.DBUS, [_('_DBus service'), _('Invoke programmatically')], new Gtk.LinkButton({
-                label: 'Github', uri: 'https://github.com/tuberry/color-picker?tab=readme-ov-file#dbus',
-            })],
-        ];
+                ]]), new UI.Drop(K.PVWS, [_('Loupe'), _('Label')])],
+            [new UI.Check(K.NTF), [_('No_tification style'), _('Notify the color after picking')],
+                new UI.Drop(K.NTFS, [_('MSG'), _('OSD')])],
+            [new UI.Check(K.SND), [_('Not_ification sound'), _('Play the sound after picking')],
+                new UI.Drop(K.SNDS, [_('Screenshot'), _('Complete')], _('Sound effect'))],
+            [new UI.Check(K.DBUS), [_('_DBus service'), _('Invoke programmatically')],
+                new UI.Help(({b}) => [b('ColorPicker', 'Run', '', 'Pick', '')])]);
     }
 }
 
@@ -153,18 +131,18 @@ class FormatList extends Adw.PreferencesGroup {
         UI.enrol(this);
     }
 
-    constructor(page, param) {
-        super({title: _('Custom'), ...param});
+    constructor(field, page, param) {
+        super({title: _('Custom'), ...param})[UI.ship](field);
         this.$buildWidgets(page);
     }
 
     $buildWidgets(page) {
         let fmt = new Gio.ListStore(),
-            save = f => { f(fmt); this[setv]([...fmt].map(({enable, name, format}) => ({enable, name, format}))); },
+            save = f => { f(fmt); this[UI.dock]([...fmt].map(({enable, name, format}) => ({enable, name, format}))); },
             list = new Gtk.FlattenListModel({model: new Gio.ListStore()[$].splice(0, 0, [fmt, new Gio.ListStore()[$].append(new GObject.Object())])}),
             trash = x => this.get_root().add_toast(new Adw.Toast({title: _('Removed <i>%s</i> format').format(x.name ?? ''), buttonLabel: _G('_Undo')})[$]
             .connect('button-clicked', () => save(y => y.append(new FormatItem(x)))));
-        UI.once(() => fmt.splice(0, 0, this[getv].map(x => new FormatItem(x))), this);
+        UI.once(() => fmt.splice(0, 0, this[UI.slot].map(x => new FormatItem(x))), this);
         this.add(new Gtk.ListBox({selectionMode: Gtk.SelectionMode.NONE})[$].add_css_class('boxed-list')[$]
             .bind_model(list, obj => obj instanceof FormatItem ? new FormatRow(obj)[$$].connect([
                 ['toggled', (_w, p) => save(x => x.get_item(p).toggle())],
@@ -182,11 +160,11 @@ class PresetRow extends Adw.ActionRow {
         UI.enrol(this, '');
     }
 
-    constructor(page, name) {
-        super({useUnderline: true, title: name.replace(/(.)/, '$&_')})[$]
+    constructor(field, page, name) {
+        super({useUnderline: true, title: name.replace(/(.)/, '$&_')})[UI.ship](field)[$]
             .set_activatable_widget(new Gtk.Button({iconName: 'document-edit-symbolic', hasFrame: false, valign: Gtk.Align.CENTER})[$].connect('clicked',
-                () => page.dlg.choose(this.get_root(), {name, preset: true, format: this[getv]}).then(([{format: x}]) => this[setv](x || null)).catch(T.nop)))[$]
-            .bind_property_full(getv, this, 'subtitle', GObject.BindingFlags.DEFAULT, (_b, v) => [true, T.esc(Color.sample(v))], null)[$]
+                () => page.dlg.choose(this.get_root(), {name, preset: true, format: this[UI.slot]}).then(([{format: x}]) => this[UI.dock](x || null)).catch(T.nop)))[$]
+            .bind_property_full(UI.slot, this, 'subtitle', GObject.BindingFlags.DEFAULT, (_b, v) => [true, T.esc(Color.sample(v))], null)[$]
             .add_suffix(this.activatableWidget);
     }
 }
@@ -197,24 +175,14 @@ class PrefsFormat extends UI.Page {
         UI.DialogButtonBase.dialog.call(this);
     }
 
-    $buildWidgets(gset) {
-        let fmt = () => Preset.concat(gset.get_value(K.CFMT).recursiveUnpack().flatMap(x => x.enable ? [x.name] : []));
-        this.$tie([
-            [K.FMT,  new UI.Check()],
-            [K.NAME, new UI.Check()],
-            [K.FMTS, new UI.Drop(fmt())],
-            [K.CFMT, new FormatList(this)],
-            ...Preset.map(x => [K[x], new PresetRow(this, x)]),
-        ]);
-        gset.connect(`changed::${K.CFMT}`, () => void this[hub][K.FMTS].selected[$_](x =>
+    $buildWidgets() {
+        let fmt = () => Preset.concat(this.$set.get_value(K.CFMT).recursiveUnpack().flatMap(x => x.enable ? [x.name] : []));
+        this.$set.connect(`changed::${K.CFMT}`, () => void this[hub][K.FMTS].selected[$_](x =>
             this[hub][K.FMTS][$].set_model(Gtk.StringList.new(fmt()))[$].selected(x)));
-    }
-
-    $buildUI() {
-        this.$add([null, [
-            [K.FMT, [_('_Default'), _('Also apply to the first Format menu item')], K.FMTS],
-            [K.NAME, [_('_Naming'), _('Show descriptive color name')]],
-        ]], K.CFMT, [[[_('Preset')]], Preset.map(x => K[x])]);
+        return [[null, [
+            [new UI.Check(K.FMT), [_('_Default'), _('Also apply to the first Format menu item')], new UI.Drop(K.FMTS, fmt())],
+            [new UI.Check(K.NAME), [_('_Naming'), _('Show descriptive color name')]],
+        ]], new FormatList(K.CFMT, this), [[[_('Preset')]], Preset.map(x => new PresetRow(K[x], this, x))]];
     }
 
     $genDialog() {
@@ -236,7 +204,7 @@ class PrefsFormat extends UI.Page {
                     _('The color values can be formatted with (optional trailing precision):'),
                     d(Color.types.keys().flatMap(x => [x, _(Color.Type[x].desc)]).toArray(), 4),
                     _('E.g., <tt>{Blf3}</tt> means the normalized blue value accurate to 3 decimal places.'),
-                ])[$].set({marginTop: 12, marginBottom: 12, marginStart: 12, marginEnd: 12}), title,
+                ])[$].set(UI.margin(12)), title,
             };
         })[$].set({widthRequest: 550, heightRequest: 470});
     }

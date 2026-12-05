@@ -18,23 +18,21 @@ import * as T from './util.js';
 
 const {hub, $, $$, $_} = T;
 
+export const slot = 'value'; // Fallback Binding Property
+export const port = Symbol('Binding Property');
+export const dock = Symbol('Set Binding Value');
+export const ship = Symbol('Binding Key or Default Value');
+
 export const _ = Extensions.gettext;
 export const _G = (x, d = 'gtk40') => _(String()) ? GLib.dgettext(d, x) : x; // HACK: avoid partial translations
 export const me = () => Extensions.ExtensionPreferences.lookupByURL(import.meta.url);
-
-export const getv = 'value'; // Fallback Binding Key
-export const esse = Symbol('Binding Key');
-export const setv = Symbol('Set Binding Value');
-export const dflt = Symbol('Default Binding Value');
-
-export const once = (f, o, s = `notify::${o[esse]}`) => { let id = o.connect(s, () => { o.disconnect(id); f(); }); };
+export const margin = (t = 6, e = t, b = t, s = e) => ({marginTop: t, marginEnd: e, marginBottom: b, marginStart: s});
+export const once = (f, o, s = `notify::${o[port]}`) => { let id = o.connect(s, (...xs) => { o.disconnect(id); f(...xs); }); };
 export const genre = (o, p) => T.Y(f => c => c && (c[GObject.properties]?.[p]?.value_type ?? f(Object.getPrototypeOf(c))))(o.constructor);
 
-export function enrol(klass, value = null, key = getv, pspec, ...args) {
-    let proto = klass.prototype;
-    let unzip = x => (y => y === Object(y) ? null : y)(T.unit(x).at(-1)); // {v|[..., v]} -> v
-    T.enrol(klass, key in proto && !(esse in proto) ? pspec : {[key]: value, ...pspec}, ...args);
-    Object.assign(proto, {[esse]: key, [dflt]: unzip(value), [setv](v) { this[this[esse]] = v ?? this[dflt]; }});
+export function enrol(klass, value = null, prop = slot, pspec, ...args) {
+    T.enrol(klass, prop in klass.prototype && !(port in klass.prototype) ? pspec : {[prop]: value, ...pspec}, ...args);
+    Object.assign(klass.prototype, {[port]: prop, [ship](x) { this[ship] = x ?? T.unit(value).at(-1); return this; }, [dock](v) { this[this[port]] = v ?? this[ship]; }});
 };
 
 export function laze(obj, key, gen, proto = true) { // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Functions/get#smart_self-overwriting_lazy_getters
@@ -62,13 +60,16 @@ export class Prefs extends Extensions.ExtensionPreferences {
 export class Page extends Adw.PreferencesPage {
     static {
         T.enrol(this);
-        this.sensitize = (a, b) => b.sensitive && a.bind_property(a[esse], b, 'sensitive', T.SYNC);
+        this.sensitize = (a, b) => b.sensitive && a.bind_property(a[port], b, 'sensitive', T.SYNC);
     }
 
     [hub] = {};
 
-    #tie(gset, key, gobj, prop = gobj[esse]) {
-        this[hub][key] = gobj[$][dflt](gset.get_default_value(key).recursiveUnpack());
+    constructor(gset) {
+        super({useUnderline: true})[$].$set(gset)[$].$add(this.$buildWidgets?.());
+    }
+
+    $tie(key, gobj, prop, gset = this.$set) {
         if(genre(gobj, prop) !== GObject.TYPE_JSOBJECT) {
             gset.bind(key, gobj, prop, Gio.SettingsBindFlags.DEFAULT);
         } else {
@@ -80,26 +81,29 @@ export class Page extends Adw.PreferencesPage {
         // else gset.bind_with_mapping(key, gobj, prop, Gio.SettingsBindFlags.DEFAULT, v => [true, v.recursiveUnpack()], v => T.pickle(v));
     }
 
-    constructor(gset) {
-        super({useUnderline: true})[$]
-            .$tie((xs, s = gset) => xs?.forEach?.(x => this.#tie(s, ...x)))[$].$tie(this.$buildWidgets?.(gset))[$$]
-            .$add((x => x && [[[null, x]]])(this.$buildUI?.()));
+    #tie(gobj) {
+        if(ship in Object(gobj)) {
+            let {[ship]: key, [port]: prop} = gobj;
+            this[hub][key] = gobj[$][ship](this.$set.get_default_value(key).recursiveUnpack());
+            this.$tie(key, gobj, prop, this.$set);
+        }
+        return gobj;
     }
 
-    $add(...groups) {
-        groups.forEach(group => this.add(group instanceof Adw.PreferencesGroup ? group : T.str(group) ? this[hub][group]
-            : new Adw.PreferencesGroup()[$_](grp => {
-                let [[[title = '', description = ''], suffix = null], actions, param] = group[$$][0](group[0] === null && [[[[]]]]);
-                grp[$].set({title, description, headerSuffix: T.str(suffix) ? this[hub][suffix] : suffix, ...param})[$$]
-                    .add(actions.map(action => action instanceof Gtk.Widget ? action : T.str(action) ? this[hub][action]
-                        : new Adw.ActionRow({useUnderline: true})[$_](act => {
-                            let [pfx, [title_, subtitle = ''], ...sfx] = action.map(x => T.str(x) ? this[hub][x] : x)[$$].unshift(Array.isArray(action[0]) && [[null]]);
-                            sfx = sfx.flatMap(x => x instanceof Spin && x[hub] ? [x, new Gtk.Label({label: x[hub]})[$].add_css_class('dimmed')] : [x]);
-                            act[$].set({title: title_, subtitle})[$$].add_prefix(pfx && [[pfx]])[$$]
-                                .add_suffix(sfx[$$].forEach(pfx instanceof Check && [[x => Page.sensitize(pfx, x)]]))[$]
-                                .set_activatable_widget(pfx instanceof Check ? pfx : sfx.find(x => !(x instanceof Help)) ?? null);
-                        }))[$$].forEach(grp.headerSuffix instanceof Switch && [[x => Page.sensitize(grp.headerSuffix, x)]]));
-            })));
+    $lap = (...rows) => [[null, rows]];
+
+    $add(groups) {
+        groups?.forEach(group => this.add(group instanceof Adw.PreferencesGroup ? this.#tie(group) : new Adw.PreferencesGroup()[$_](grp => {
+            let [[[title = '', description = ''], suffix = null], actions, param] = (group[0] ??= [[]], group);
+            grp[$].set({title, description, headerSuffix: this.#tie(suffix), ...param})[$$]
+                .add(actions.map(action => action instanceof Gtk.Widget ? this.#tie(action) : new Adw.ActionRow({useUnderline: true})[$_](act => {
+                    let [pfx, [title_, subtitle = ''], ...sfx] = action.map(x => this.#tie(x))[$$].unshift(Array.isArray(action[0]) && [[null]]);
+                    sfx = sfx.flatMap(x => x instanceof Spin && x[hub] ? [x, new Gtk.Label({label: x[hub]})[$].add_css_class('dimmed')] : [x]);
+                    act[$].set({title: title_, subtitle})[$$].add_prefix(pfx && [[pfx]])[$$]
+                        .add_suffix(sfx[$$].forEach(pfx instanceof Check && [[x => Page.sensitize(pfx, x)]]))[$]
+                        .set_activatable_widget(pfx instanceof Check ? pfx : sfx.find(x => !(x instanceof Help)) ?? null);
+                }))[$$].forEach(grp.headerSuffix instanceof Switch && [[x => Page.sensitize(grp.headerSuffix, x)]]));
+        })));
     }
 }
 
@@ -130,8 +134,8 @@ export class Spin extends Gtk.SpinButton {
         enrol(this, 0);
     }
 
-    constructor(lower, upper, stepIncrement, unit, tooltipText = '') { // TODO: ? embed unit to Spin
-        super({tooltipText, valign: Gtk.Align.CENTER, adjustment: new Gtk.Adjustment({lower, upper, stepIncrement})})[$$][hub](unit && [[unit]]);
+    constructor(field, lower, upper, stepIncrement, unit, tooltipText = '') { // TODO: ? embed unit to Spin
+        super({tooltipText, valign: Gtk.Align.CENTER, adjustment: new Gtk.Adjustment({lower, upper, stepIncrement})})[ship](field)[$][hub](unit);
     }
 }
 
@@ -140,8 +144,8 @@ export class Switch extends Gtk.Switch {
         enrol(this, false, 'active');
     }
 
-    constructor(param) {
-        super({valign: Gtk.Align.CENTER, ...param});
+    constructor(field, param) {
+        super({valign: Gtk.Align.CENTER, ...param})[ship](field);
     }
 }
 
@@ -151,6 +155,10 @@ export class Check extends Gtk.CheckButton {
     }
 
     static get pad() { return new Gtk.CheckButton({sensitive: false, opacity: 0}); }
+
+    constructor(field, param) {
+        super(param)[ship](field);
+    }
 }
 
 export class Drop extends Gtk.DropDown {
@@ -158,8 +166,8 @@ export class Drop extends Gtk.DropDown {
         enrol(this, 0, 'selected');
     }
 
-    constructor(strv, tooltipText = '') {
-        super({model: Gtk.StringList.new(strv), valign: Gtk.Align.CENTER, tooltipText});
+    constructor(field, strv, tooltipText = '') {
+        super({model: Gtk.StringList.new(strv), valign: Gtk.Align.CENTER, tooltipText})[ship](field);
     }
 }
 
@@ -168,9 +176,9 @@ export class Font extends Gtk.FontDialogButton {
         enrol(this, '');
     }
 
-    constructor(param) {
-        super({valign: Gtk.Align.CENTER, dialog: new Gtk.FontDialog(), ...param})
-            .bind_property_full('font-desc', this, getv, T.BIND, (_b, v) => [true, v.to_string()],
+    constructor(field, param) {
+        super({valign: Gtk.Align.CENTER, dialog: new Gtk.FontDialog(), ...param})[ship](field)
+            .bind_property_full('font-desc', this, slot, T.BIND, (_b, v) => [true, v.to_string()],
                 (_b, v) => [true, Pango.FontDescription.from_string(v)]);
     }
 }
@@ -178,31 +186,39 @@ export class Font extends Gtk.FontDialogButton {
 export class Help extends Gtk.MenuButton {
     static {
         T.enrol(this);
+        this.link = url => new Gtk.Button({iconName: 'system-help-symbolic', hasFrame: false, tooltipText: url})[$]
+                .connect('clicked', () => Gio.AppInfo.launch_default_for_uri(url, null));
     }
 
     static typeset(build, param) {
         let keys = x => new Adw.ShortcutLabel({accelerator: x}),
+            head = (x, z) => mark(`<big>${x}</big>`, null, z)[$][hub](true),
             mark = (x, y, z) => new Gtk.Label({label: x, useMarkup: true, halign: Gtk.Align.START, ...z})[$$].add_css_class(y && T.unit(y)),
-            dict = (a, n) => T.chunk(a, n).map(xs => xs.map((x, i) => i % 2 ? x : mark(`<b><tt>${x}</tt></b>`, null, {selectable: true}))).toArray(),
-            head = (x, z) => mark(`<big>${x}</big>`, null, z)[$][hub](true);
-        return Box.newV(build({k: keys, m: mark, d: dict, h: head}).flatMap(x => x[hub] ? [x, new Gtk.Separator()]
-            : [new Gtk.Grid({vexpand: true, rowSpacing: 6, columnSpacing: 12, ...param})[$_](it => T.unit(x).forEach((y, i) => T.unit(y)
-                .forEach((z, j) => z && it.attach(z instanceof Gtk.Widget ? z : mark(z), j, i, 1, 1))))]), false)[$].set({valign: Gtk.Align.START, spacing: 6});
+            dict = (a, n) => Array.from(T.chunk(a, n), xs => xs.map((x, i) => i % 2 ? x : mark(`<b><tt>${x}</tt></b>`, null, {selectable: true}))),
+            call = (x, y, z) => `busctl call --user org.gnome.Shell /org/gnome/Shell/Extensions/${x} org.gnome.Shell.Extensions.${x} ${y} ${z}`,
+            copy = x => new Gtk.Button({iconName: 'edit-copy-symbolic', tooltipText: x, cssClasses: ['suggested-action']})[$]
+                .connect('clicked', w => w.get_clipboard().set(x)),
+            dbus = (x, ...ys) => [head('<a href="https://wiki.freedesktop.org/IntroductionToDBus/">DBus</a>'),
+                Array.from(T.chunk(ys), ([z, w]) => [`${x}.${z}`, copy(call(x, z, w))])][$][hub](true),
+            grid = x => new Gtk.Grid({vexpand: true, rowSpacing: 6, columnSpacing: 12, ...param})[$_](it => T.unit(x)
+                .forEach((y, i) => T.unit(y).forEach((z, j) => z && it.attach(T.str(z) ? mark(z) : z, j, i, 1, 1))));
+        return Box.newV(build({k: keys, m: mark, d: dict, h: head, b: dbus}).flatMap(w => T.Y(f => x => x[hub] ? x.flatMap?.(f) ??
+            [x, new Gtk.Separator()] : [grid(x)])(w)), false)[$].set({valign: Gtk.Align.START, spacing: 6});
     }
 
     constructor(build, param) {
-        super({hasFrame: false, valign: Gtk.Align.CENTER, popover: new Gtk.Popover()})[$$].setup(build && [[build, param]]);
+        super({hasFrame: false, valign: Gtk.Align.CENTER, iconName: 'help-about-symbolic', popover: new Gtk.Popover()})[$$].setup(build && [[build, param]]);
     }
 
-    setup(build, param, error) {
-        this.set_icon_name(error ? 'dialog-error-symbolic' : 'help-about-symbolic');
-        once(() => {
-            switch(typeof build) {
-            case 'function': build = Help.typeset(build, param); break;
-            case 'string': build = new Gtk.Label({label: build, ...param}); break;
+    setup(build, param) {
+        once(popover => T.Y(f => (b, p) => {
+            popover.popdown();
+            switch(typeof b) {
+            case 'function': b.length ? f(Help.typeset(b, p)) : Promise.try(b).then(f).catch(e => f(e.message, {cssClasses: ['error']})); break;
+            case 'string': f(new Gtk.Label({label: b, selectable: true, canFocus: false, ...p})); break;
+            case 'object': popover[$].set_child(b).popup(); break;
             }
-            this.popover.set_child(build);
-        }, this.popover, 'notify::visible');
+        })(build, param), this.popover, 'notify::visible');
     }
 }
 
@@ -211,7 +227,7 @@ export class Sign extends Gtk.Box {
         T.enrol(this);
     }
 
-    constructor(icon, reverse, labelParam, iconParam) {
+    constructor(icon, reverse, iconParam, labelParam) {
         super({spacing: 5})[$].set({$fallbackIcon: icon, $icon: new Gtk.Image(iconParam), $label: new Gtk.Label(labelParam)})[$$]
             .append([this.$icon, this.$label][$$].reverse(reverse && [[]]));
     }
@@ -273,27 +289,27 @@ export class DialogButtonBase extends Box {
         this.dialog = function () { laze(this.prototype, 'dlg', x => T.steal(x, '$genDialog').call(x, x.$opt)); }[$].call(this);
     }
 
-    constructor(opt, child, reset, param) {
-        super()[$].set({$opt: opt})[$]
-            .prepend(this.$btn = new Gtk.Button({child, ...param})[$].connect('clicked', () => this.$onClick().then(x => this.$onSetv(x)).catch(T.nop)))[$$]
-            .append(reset && [[new Gtk.Button({iconName: 'edit-undo-symbolic', tooltipText: _G('Reset')})[$_](it => this.bind_property_full(getv, it,
-                'visible', T.SYNC, (_b, v) => [true, v !== this[dflt]], null))[$].connect('clicked', () => this[setv]())]])[$]
+    constructor(field, opt, child, reset, param) {
+        super()[ship](field)[$].set({$opt: opt})[$]
+            .prepend(this.$btn = new Gtk.Button({child, ...param})[$].connect('clicked', () => this.$onClick().then(x => this.$onDock(x)).catch(T.nop)))[$$]
+            .append(reset && [[this.$reset = new Gtk.Button({iconName: 'edit-undo-symbolic', tooltipText: _G('Reset')})[$_](it => this.bind_property_full(slot,
+                it, 'visible', T.SYNC, (_b, v) => [true, v !== this[ship]], null))[$].connect('clicked', () => this[dock]())]])[$]
             .connect('mnemonic-activate', () => this.$btn.emit('clicked'))
             .$buildDND(genre(this, 'gvalue'));
     }
 
     $onClick() {
-        return this.dlg.choose(this.get_root(), this.$getInitial?.() ?? this[getv]);
+        return this.dlg.choose(this.get_root(), this.$getInitial?.() ?? this[slot]);
     }
 
-    $onSetv([value]) {
-        value === null || value.constructor === this[getv].constructor ? this[setv](value) : this.gvalue = value;
+    $onDock([value]) {
+        value === null || value.constructor === this[slot].constructor ? this[dock](value) : this.gvalue = value;
     }
 
     $buildDND(gtype) {
         if(!gtype) return;
         this[$].connect('notify::gvalue', () => this.$onGValueSet?.(this.gvalue))[$]
-            .$bindGValue((to, from) => this.bind_property_full(getv, this, 'gvalue', T.BIND, to, from))
+            .$bindGValue((to, from) => this.bind_property_full(slot, this, 'gvalue', T.BIND, to, from))
             .$btn[$$].add_controller([
                 this.$drop = Gtk.DropTarget.new(gtype, Gdk.DragAction.COPY)[$].connect('drop', (_t, v) => { this.gvalue = v; }),
                 this.$drag = new Gtk.DragSource({actions: Gdk.DragAction.COPY})[$].connect('prepare', src => {
@@ -310,8 +326,8 @@ export class App extends DialogButtonBase {
         this.filter = x => x ? (s => y => s.has(y.get_id()))(new Set(GioUnix.DesktopAppInfo.search(x).flat())) : null;
     }
 
-    constructor(opt, param) {
-        super(opt, new Sign('application-x-executable-symbolic'), true, param)[$]
+    constructor(field, opt, param) {
+        super(field, opt, new Sign('application-x-executable-symbolic'), true, param)[$]
             .$bindGValue((_b, v) => [true, GioUnix.DesktopAppInfo.new(v)], (_b, v) => [true, v?.get_id() ?? ''])[$]
             .$onGValueSet(v => this.$btn.child.setup(...v ? [v.get_icon(), v.get_display_name()] : []));
     }
@@ -322,8 +338,8 @@ export class App extends DialogButtonBase {
 
     $genDialog(opt) {
         return new Dialog(dlg => {
-            let factory = new Gtk.SignalListItemFactory()[$$].connect([['setup', (_f, x) => x.set_child(new Sign('application-x-executable-symbolic')[$].marginStart(6))],
-                    ['bind', (_f, x) => x.get_child().setup(...(y => [y.get_icon() || '', y.get_display_name()])(x.get_item()))]]),
+            let factory = new Gtk.SignalListItemFactory()[$$].connect([['bind', (_f, x) => x.get_child().setup(...(y => [y.get_icon(), y.get_display_name()])(x.get_item()))],
+                    ['setup', (_f, x) => x.set_child(new Sign('application-x-executable-symbolic', false, {iconSize: Gtk.IconSize.LARGE})[$].set(margin()))]]),
                 filter = Gtk.CustomFilter.new(null)[$].set({set_search: s => filter.set_filter_func(App.filter(s))}),
                 list = new Gio.ListStore()[$].splice(0, 0, opt?.type ? Gio.AppInfo.get_all_for_type(opt.type) : Gio.AppInfo.get_all()),
                 select = new Gtk.SingleSelection({model: new Gtk.FilterListModel({model: list, filter})}),
@@ -336,25 +352,25 @@ export class App extends DialogButtonBase {
 
 export class File extends DialogButtonBase {
     static {
-        Gio._promisify(Gtk.FileDialog.prototype, 'open');
         Gio._promisify(Gtk.FileDialog.prototype, 'select_folder');
+        Gio._promisify(Gtk.FileDialog.prototype, 'open');
         T.enrol(this, {gvalue: Gio.File});
     }
 
-    constructor(opt = {}, param, icon = 'document-open-symbolic') {
+    constructor(field, opt = {}, param, icon = 'document-open-symbolic') {
         if(opt.folder) opt.filter ??= {mimeTypes: ['inode/directory']}; // for DND
-        super(opt, new Sign(icon), true, param)[$$]
+        super(field, opt, new Sign(icon), true, param)[$$]
             .$filter(opt.filter && [[new Gtk.FileFilter(opt.filter)]])[$$]
             .insert_child_after(opt.open && [[new Gtk.Button({iconName: 'document-open-symbolic'})[$]
                 .connect('clicked', () => Gtk.FileLauncher.new(this.gvalue).launch(this.get_root(), null, null))[$_](it =>
-                    this.bind_property_full(getv, it, 'visible', T.SYNC, (_b, v) => [true, !!v], null)), this.$btn]])[$]
+                this.bind_property_full(slot, it, 'visible', T.SYNC, (_b, v) => [true, !!v], null)), this.$btn]])[$]
             .$bindGValue((_b, v) => [true, T.fopen(v)], (_b, v) => [true, v.get_path()])[$]
             .$onGValueSet(v => T.fquery(v, Gio.FILE_ATTRIBUTE_STANDARD_DISPLAY_NAME, Gio.FILE_ATTRIBUTE_STANDARD_ICON)
                 .then(x => this.setup(x.get_icon(), x.get_display_name())).catch(() => this.setup()));
         if(opt.size) this.$btn.child.$label.set_use_markup(true);
     }
 
-    $onSetv(v) {
+    $onDock(v) {
         this.gvalue = v;
     }
 
@@ -391,13 +407,13 @@ export class Icon extends DialogButtonBase {
         T.enrol(this, {gvalue: Gio.ThemedIcon});
         this.Type = {ALL: 0, NORMAL: 1, SYMBOLIC: 2};
         this.paintable = (icon, size = 64) => icon && Gtk.IconTheme.get_for_display(Gdk.Display.get_default())
-            .lookup_by_gicon(icon, size, 1, Gtk.TextDirection.NONE, Gtk.IconLookupFlags.FORCE_SVG);
+                .lookup_by_gicon(icon, size, 1, Gtk.TextDirection.NONE, Gtk.IconLookupFlags.FORCE_SVG);
     }
 
-    constructor(opt, param) {
-        super(opt, new Sign('image-missing'), true, param)[$]
+    constructor(field, opt, param) {
+        super(field, opt, new Sign('image-missing'), true, param)[$]
             .$bindGValue((_b, v) => [true, Gio.ThemedIcon.new(v)], (_b, v) => [true, v.to_string()])[$]
-            .$onGValueSet(v => v ? this.$btn.child.setup(this.gvalue, this[getv].replace(/-symbolic$/, '')) : this.$btn.child.setup());
+            .$onGValueSet(v => v ? this.$btn.child.setup(this.gvalue, this[slot].replace(/-symbolic$/, '')) : this.$btn.child.setup());
     }
 
     $genDrag() {
@@ -419,13 +435,11 @@ export class Icon extends DialogButtonBase {
                         case Icon.Type.SYMBOLIC: return [true, new Gtk.ClosureExpression(GObject.TYPE_BOOLEAN, x => x.string.endsWith('-symbolic'), null)];
                         }
                     }, null),
-                help = new Gtk.Button({iconName: 'system-help-symbolic', hasFrame: false})[$].connect('clicked', () =>
-                    Gio.AppInfo.launch_default_for_uri('https://wiki.archlinux.org/title/Icons#Icons_and_emblems', null)),
                 model = Gtk.StringList.new(Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).get_icon_names()),
                 select = new Gtk.SingleSelection({model: new Gtk.FilterListModel({model, filter})}),
-                content = new Gtk.GridView({model: select, factory, vexpand: true, marginStart: 6, marginEnd: 6})[$].connect('activate', () => dlg.$commit());
+                content = new Gtk.GridView({model: select, factory, vexpand: true, ...margin()})[$].connect('activate', () => dlg.$commit());
             dlg.getChosen = () => select.get_selected_item()?.get_string();
-            return {content, title, filter: filter.get_item(1), help};
+            return {content, title, filter: filter.get_item(1), help: Help.link('https://wiki.archlinux.org/title/Icons#Icons_and_emblems')};
         });
     }
 }
@@ -470,9 +484,9 @@ export class Keys extends DialogButtonBase {
                     Gdk.KEY_Page_Down, Gdk.KEY_End, Gdk.KEY_Tab, Gdk.KEY_KP_Enter, Gdk.KEY_Return, Gdk.KEY_Mode_switch].includes(keyval)));
     }
 
-    constructor(param) {
-        super(null, new Adw.ShortcutLabel({disabledText: _G('New accelerator…')}), false, {hasFrame: false, ...param})
-            .bind_property_full(getv, this.$btn.child, 'accelerator', GObject.BindingFlags.DEFAULT, (_b, v) => [true, v.join(' ')], null);
+    constructor(field, param) {
+        super(field, null, new Adw.ShortcutLabel({disabledText: _G('New accelerator…')}), false, {hasFrame: false, ...param})
+            .bind_property_full(slot, this.$btn.child, 'accelerator', T.SYNC, (_b, v) => [true, v.join(' ')], null);
     }
 
     $genDialog() {
@@ -494,31 +508,31 @@ export class Color extends DialogButtonBase {
 
     static get accent() { return Adw.StyleManager.get_default().get_accent_color_rgba(); }
 
-    constructor(tooltipText = '', alpha = true, reset = true, param) {
-        super(null, null, reset, {tooltipText})[$_](it => alpha && it.$btn.add_css_class('accent'))[$]
+    constructor(field, tooltipText = '', alpha = true, reset = true, param) {
+        super(field, null, null, reset, {tooltipText})[$_](it => alpha && it.$btn.add_css_class('accent'))[$]
             .prepend(this.$cdb = new Gtk.ColorDialogButton({dialog: new Gtk.ColorDialog({title: tooltipText}), tooltipText, ...param}))[$$]
             .bind_property_full([
-                [getv, this.$cdb, 'visible', T.SYNC, (_b, v) => [true, this.test(v)], null],
-                [getv, this.$btn, 'visible', T.SYNC, (_b, v) => [true, !this.test(v)], null],
-                [getv, this.$btn, 'label', T.SYNC, (_b, v) => [true, isNaN(parseInt(v)) ? _G('(None)') : v], null],
-                [getv, this.$cdb, 'rgba', T.BIND, (_b, v) => (x => [x.parse(v), x])(new Gdk.RGBA()), (_b, v) => [this.test(), v.to_string()]],
-            ])[$$].insert_child_after(alpha && [[this.$alpha = new Gtk.Button({iconName: 'font-color-symbolic'})[$].connect('clicked', () =>
-                this[setv]((x => x !== this.test(this[dflt]) ? null : x ? '' : Color.accent.to_string())(this.test())))[$_](it =>
-                Adw.bind_property_to_css_class_full(this, getv, it, 'accent', T.SYNC, (_b, v) => !this.test(v), null)), this.$btn]]);
+                [slot, this.$cdb, 'visible', T.SYNC, (_b, v) => [true, this.mdof(v)], null],
+                [slot, this.$btn, 'visible', T.SYNC, (_b, v) => [true, !this.mdof(v)], null],
+                [slot, this.$btn, 'label', T.SYNC, (_b, v) => [true, isNaN(parseInt(v)) ? _G('(None)') : v], null],
+                [slot, this.$cdb, 'rgba', T.BIND, (_b, v) => (x => [x.parse(v), x])(new Gdk.RGBA()), (_b, v) => [this.mdof(), v.to_string()]],
+            ])[$$].insert_child_after(alpha && [[this.$alpha = new Gtk.Button({iconName: 'font-color-symbolic'})[$].connect('clicked', () => {
+                this[dock]((x => x !== this.mdof(this[ship]) ? null : x ? '' : Color.accent.to_string())(this.mdof())); this.$btn.activate();
+            })[$_](it => [it, this.$reset].forEach(x => Adw.bind_property_to_css_class_full(this, slot, x, 'accent', T.SYNC, (_b, v) => !this.mdof(v), null))), this.$btn]]);
     }
 
-    test(text = this[getv], rgba = new Gdk.RGBA()) {
-        return rgba.parse(text);
+    mdof(text = this[slot]) { // multi-DOF, not alpha
+        return new Gdk.RGBA().parse(text);
     }
 
     $onClick() {
-        return this.$alpha && !this.test() ? super.$onClick() : this.$cdb.dialog.choose_rgba(this.get_root(), this.$cdb.rgba, null).then(x => [x.to_string()]);
+        return this.$alpha && !this.mdof() ? super.$onClick() : this.$cdb.dialog.choose_rgba(this.get_root(), this.$cdb.rgba, null).then(x => [x.to_string()]);
     }
 
     $genDialog() {
         return new Dialog(dlg => {
             let scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)[$].set({drawValue: true, valuePos: Gtk.PositionType.TOP})[$]
-                .set_format_value_func((_a, x) => `${x}%`)[$$].add_mark(T.array(11, i => (x => [x, Gtk.PositionType.BOTTOM, String(x)])(i * 10)));
+            .set_format_value_func((_a, x) => `${x}%`)[$$].add_mark(T.array(11, i => (x => [x, Gtk.PositionType.BOTTOM, String(x)])(i * 10)));
             let canvas = new Canvas({heightRequest: 196, widthRequest: dlg.widthRequest - 20})[$].connect('snapshot', (_a, ss, rect) => {
                 let {accent} = Color,
                     pb = new Gsk.PathBuilder(),
@@ -551,10 +565,11 @@ export class Color extends DialogButtonBase {
 export class Entry extends Gtk.Stack {
     static {
         enrol(this, '');
+        this.EXE = ['application/x-executable'];
     }
 
-    constructor(placeholder, mime, tip) {
-        super({valign: Gtk.Align.CENTER, hhomogeneous: true}).$buildWidgets(placeholder, mime, tip);
+    constructor(field, hint, mime, tip) {
+        super({valign: Gtk.Align.CENTER, hhomogeneous: true})[ship](field).$buildWidgets(hint, mime, tip);
     }
 
     $buildWidgets(placeholderText = '', mime, tip = '') {
@@ -562,13 +577,13 @@ export class Entry extends Gtk.Stack {
             apply = (from, to = label) => this.set_visible_child(to[$].set_text(from.text)[$$].grab_focus(to.sensitive && [[]]).parent),
             entry = new Gtk.Entry({hexpand: true, enableUndo: true, secondaryIconName: mime ? 'document-open-symbolic' : '', placeholderText})[$$]
                 .connect(mime && [['icon-press', w => new Gtk.FileDialog({modal: true, defaultFilter: new Gtk.FileFilter({mimeTypes: mime})})
-                    .open(this.get_root(), null).then(x => w.set_text(x.get_path())).catch(T.nop)]])[$].connect('activate', w => apply(w)),
+                .open(this.get_root(), null).then(x => w.set_text(x.get_path())).catch(T.nop)]])[$].connect('activate', w => apply(w)),
             edit = new Gtk.Button({iconName: 'document-edit-symbolic', tooltipText: tip})[$].connect('clicked', () => apply(label, entry)),
             done = new Gtk.Button({iconName: 'object-select-symbolic', tooltipText: _('Click or press ENTER to apply changes')})[$]
                 .connect('clicked', () => apply(entry))[$].add_css_class('suggested-action');
         this[$].add_controller(new Gtk.EventControllerFocus()[$].connect('leave', () => { if(this.get_visible_child() === done.parent) apply(label); }))[$]
             .connect('mnemonic-activate', () => this.get_visible_child() === edit.parent ? edit.activate() : done.activate())[$$]
             .add_child([[label, edit], [entry, done]].map(x => new Box(x)[$].set({hexpand: true})))
-            .bind_property(getv, label, 'text', T.BIND);
+            .bind_property(slot, label, 'text', T.BIND);
     }
 }
