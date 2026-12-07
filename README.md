@@ -37,36 +37,38 @@ It's quite the same as installing from:
 
 [<img src="https://raw.githubusercontent.com/andyholmes/gnome-shell-extensions-badge/master/get-it-on-ego.svg?sanitize=true" alt="Get it on GNOME Extensions" height="100" align="middle">][EGO]
 
-## Features
+## Notes
 
-### DBus
+- <details> <summary>DBus introspection (click to expand)</summary>
 
-```bash
-gdbus introspect --session --dest org.gnome.Shell --object-path /org/gnome/Shell/Extensions/ColorPicker
-```
+  ###
 
-#### Pick
+  ```bash
+  gdbus introspect --session --dest org.gnome.Shell --object-path /org/gnome/Shell/Extensions/ColorPicker
+  ```
 
-Pick a color and return as XDG Desktop [Screenshot] Portal required.
+  _Besides_, it replaces the default implementation of [PickColor](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Screenshot.html#pickcolor) portal.
 
-#### Run
+  #### Pick
 
-Invoke like using the shortcut or clicking the systray indicator. e.g.:
+  Pick a color and return as a string.
 
-```desktop
-[Desktop Entry]
-Type=Application
-NoDisplay=false
-Exec=gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell/Extensions/ColorPicker --method org.gnome.Shell.Extensions.ColorPicker.Run
-Icon=face-monkey
-Name=Color Picker
-```
+  #### Run
 
-#### Portal
+  Invoke like using the shortcut or clicking the systray indicator. e.g.:
 
-Also replaced the default implementation of [PickColor] portal.
+  ```desktop
+  [Desktop Entry]
+  Type=Application
+  NoDisplay=false
+  Exec=gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell/Extensions/ColorPicker --method org.gnome.Shell.Extensions.ColorPicker.Run
+  Icon=face-monkey
+  Name=Color Picker
+  ```
 
-## Contributions
+  </details>
+
+## Contributing
 
 Feel free to open issues/discussions in the repo for any questions or ideas, **particularly before making significant changes or introducing new features**.
 
@@ -83,5 +85,4 @@ just --list
 
 [license]: https://img.shields.io/badge/license-GPLv3+-green.svg
 [EGO]: https://extensions.gnome.org/extension/3396/color-picker/
-[PickColor]: https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Screenshot.html#pickcolor
 [PowerToys]: https://learn.microsoft.com/en-us/windows/powertoys/color-picker#managing-color-formats
