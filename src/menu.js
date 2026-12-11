@@ -86,21 +86,20 @@ export class Button extends St.Button {
     }
 
     $buildSources() {
-        this.$src = F.Source.tie(this, {
-            tip: new F.Source(() => {
-                let ret = new BoxPointer.BoxPointer(St.Side.TOP)[$].set({visible: false, styleClass: 'popup-menu-boxpointer'}),
-                    show = new F.Source(() => [
-                        new F.Source.Timer(() => ret[$_](it => F.offstage(it) && Main.layoutManager.addTopChrome(it))[$]
+        let tip = new F.Source(() => {
+            let ret = new BoxPointer.BoxPointer(St.Side.TOP)[$].set({visible: false, styleClass: 'popup-menu-boxpointer'}),
+                show = new F.Source(() => [
+                    new F.Source.Timer(() => ret[$_](it => F.offstage(it) && Main.layoutManager.addTopChrome(it))[$]
                             .setPosition(this, 0.1).open(BoxPointer.PopupAnimation.FULL), 250),
-                        new F.Source(T.nop, () => F.offstage(ret) || Main.layoutManager.removeChrome(ret[$].close(BoxPointer.PopupAnimation.FADE))),
-                    ], F.drop),
-                    hover = new F.Source.Handler(this, 'notify::hover', x => show.toggle(x.hover));
-                F.Source.tie(ret, show, hover);
-                ret.bin.set_child(new St.Label({styleClass: 'dash-label'}));
-                ret.$update = () => ret.bin.child.set_text(this.$meta.tip);
-                return ret;
-            }, false),
-        });
+                    new F.Source(T.nop, () => F.offstage(ret) || Main.layoutManager.removeChrome(ret[$].close(BoxPointer.PopupAnimation.FADE))),
+                ], F.drop, false),
+                hover = new F.Source.Handler(this, 'notify::hover', x => show.toggle(x.hover));
+            F.Source.tie(ret, show, hover);
+            ret.bin.set_child(new St.Label({styleClass: 'dash-label'}));
+            ret.$update = () => ret.bin.child.set_text(this.$meta.tip);
+            return ret;
+        }, false);
+        this.$src = F.Source.tie(this, {tip});
     }
 
     setup(func, icon, tip, label) {

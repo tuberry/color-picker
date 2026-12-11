@@ -120,7 +120,7 @@ class FormatRow extends Adw.ActionRow {
             ]), Gtk.DropTarget.new(FormatRow, Gdk.DragAction.MOVE)[$].connect('drop', (_t, src) => {
                 let drag = src.get_index();
                 let drop = this.get_index();
-                return (drag !== drop)[$_](x => x && this.emit('dropped', drag, drop));
+                return (drag !== drop)[$_](it => it && this.emit('dropped', drag, drop));
             }),
         ]);
     }
@@ -149,7 +149,7 @@ class FormatList extends Adw.PreferencesGroup {
                 ['dropped', (_w, p, q) => save(x => x.insert(q, x.get_item(p)[$_](() => x.remove(p))))],
                 ['removed', (_w, p) => save(x => trash(x.get_item(p)[$_](() => x.remove(p))))],
                 ['changed', (_w, p) => page.dlg.choose(this.get_root(), fmt.get_item(p)).then(([x]) => save(y => y.get_item(p).set(x))).catch(T.nop)],
-            ]) : new Adw.ButtonRow({title: _('_New Color Format'), startIconName: 'list-add-symbolic', useUnderline: true})[$].connect(
+            ]) : new Adw.ButtonRow({title: _('_Add Color Format'), startIconName: 'list-add-symbolic', useUnderline: true})[$].connect(
                 'activated', () => page.dlg.choose(this.get_root(), null).then(([x]) => save(y => y.append(new FormatItem({enable: true, ...x})))).catch(T.nop)
             )));
     }
@@ -177,8 +177,7 @@ class PrefsFormat extends UI.Page {
 
     $buildWidgets() {
         let fmt = () => Preset.concat(this.$set.get_value(K.CFMT).recursiveUnpack().flatMap(x => x.enable ? [x.name] : []));
-        this.$set.connect(`changed::${K.CFMT}`, () => void this[hub][K.FMTS].selected[$_](x =>
-            this[hub][K.FMTS][$].set_model(Gtk.StringList.new(fmt()))[$].selected(x)));
+        this.$set.connect(`changed::${K.CFMT}`, () => void this[hub][K.FMTS].selected[$_](it => this[hub][K.FMTS][$].set_model(Gtk.StringList.new(fmt()))[$].selected(it)));
         return [[null, [
             [new UI.Check(K.FMT), [_('_Default'), _('Also apply to the first Format menu item')], new UI.Drop(K.FMTS, fmt())],
             [new UI.Check(K.NAME), [_('_Naming'), _('Show descriptive color name')]],

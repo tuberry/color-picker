@@ -77,11 +77,12 @@ class ColorMenu extends PopupMenu.PopupMenu {
         let cursor = Main.layoutManager.dummyCursor;
         super(cursor, 0.1, St.Side.LEFT)[$].$color(color)[$]
             .$formats(T.array(color.formats.length).slice(Preset.length))[$]
-            .$manager(new PopupMenu.PopupMenuManager(cursor)[$].addMenu(this))
-            .$addItems();
+            .$manager(new PopupMenu.PopupMenuManager(cursor)[$].addMenu(this))[$]
+            .$src(F.Source.tie(this, new F.Source.Idle(() => this.emit('color-selected')))) // prevent UAF caused by the "self-disposal" signal
+            .$buildWidgets();
     }
 
-    $addItems() {
+    $buildWidgets() {
         let {r, g, b, Hu, Sl, Ll, Lo, Co, Ho} = this.$color.toItems((form, value, unit, step) => {
             step ??= 1 / Math.max(unit ?? 1, 100);
             let slider = new ColorSlider(form, value, step, this.$color, (...xs) => this.$updateSliders(...xs));
@@ -126,7 +127,7 @@ class ColorMenu extends PopupMenu.PopupMenu {
 
     $select(format = -1) {
         if(format >= 0) this.$color.format = format;
-        this[$][hub](true).close({animate: false});
+        this[$].close({animate: false}).$src.revive();
     }
 
     summon(geometry) {
@@ -270,7 +271,7 @@ class ColorArea extends St.Widget {
             editor = new F.Source(() => new ColorMenu(this.$color)[$$].connect([
                 ['color-changed', () => this.$src.viewer.hub?.bin.child.setup(this.$color)],
                 ['open-state-changed', (_x, open) => this.$src.cursor?.toggle(!open)],
-                ['menu-closed', x => T.steal(x, hub) && this.$submit()], // submit after closing to avoid UAF in non persistent mode
+                ['color-selected', () => this.$submit()],
             ]), this[K.MENU]);
         this.$src = F.Source.tie(this, {viewer, cursor, editor});
     }
@@ -391,8 +392,8 @@ class ColorItem extends M.DatumItemBase {
             .map(k => ['remove', k, 0, x => { x.$onRemove(); return Clutter.EVENT_STOP; }]));
     }
 
-    constructor(star, remove, color) {
-        super('color-picker-item-label', 'color-picker-icon', () => F.copy(this.$meta.text), color)
+    constructor(remove, star) {
+        super('color-picker-item-label', 'color-picker-icon', () => F.copy(this.$meta.text))
             .set({$onRemove: () => remove(this.$meta.raw), $onClick: () => star(this.$meta.raw)});
     }
 
@@ -423,24 +424,23 @@ class ColorTray extends M.Systray {
 
     $bindSettings(set) {
         this.$set = set.tie(this, [
+            [K.CLCT, null, false], [K.HIST, null, false],
             [K.TICN, x => this.$icon.set_icon_name(x || 'color-select-symbolic')],
             [K.MNSZ, x => { this.$tint = x > 0; }, () => this.$onMenuSizeSet(this.$tint)],
-        ], [[K.MNTP, x => !!x, x => this.$menu.tool.star?.toggleState(x)], K.CLCT, K.HIST], null, () => this.$onColorsSet());
+            [K.MNTP, x => !!x, x => this[$].$setColors().$menu.tool.star?.toggleState(x)],
+        ]);
     }
 
     $onMenuSizeSet(tint) {
         if(T.xnor(tint, this.$menu.tint)) return;
-        if(!tint) [K.CLCT, K.HIST].forEach(x => this.$set.set(x, []));
+        if(!tint) this.$setColors(K.CLCT, NaN, K.HIST, NaN);
         this.$record(tint, 'sep1', null, 'tint', () => this.$genTintSection());
         this.$menu.tool.setup(this.$genTool());
     }
 
     $genTintSection() {
-        return new M.DatasetSection(() => new ColorItem(
-            color => this.$set.set(K.CLCT, this[K.CLCT].includes(color)
-                ? this[K.CLCT].filter(x => x !== color) : [color, ...this[K.CLCT]].slice(0, this[K.MNSZ])),
-            color => this[K.MNTP] ? this.$set.set(K.CLCT, this[K.CLCT].filter(x => x !== color))
-                : this.$set.set(K.HIST, this[K.HIST].filter(x => x !== color))), this.$getColors());
+        return new M.DatasetSection(() => new ColorItem(x => this.$setColors(this[K.MNTP] ? K.CLCT : K.HIST, -x),
+            x => this.$setColors(K.CLCT, this[K.CLCT].includes(x) ? -x : x)), this.$getColors());
     }
 
     $buildWidgets(formats, callback, fmts) {
@@ -470,7 +470,9 @@ class ColorTray extends M.Systray {
         }, 'color-picker-icon'];
     }
 
-    $onColorsSet() {
+    $setColors(...args) {
+        args.length && T.chunk(args).forEach(([field, color]) => this.$set.set(field, this[$][field]((s => isNaN(s) ? [] : s > 0
+            ? [color, ...this[field]].slice(0, this[K.MNSZ]) : this[field].filter(x => x + color))(Math.sign(1 / color)))[field]));
         this.$menu.tint?.setup(this.$getColors());
     }
 
@@ -480,11 +482,11 @@ class ColorTray extends M.Systray {
     }
 
     addHistory(color) {
-        if(this.$tint) this.$set.set(K.HIST, [color, ...this[K.HIST]].slice(0, this[K.MNSZ]));
+        if(this.$tint) this.$setColors(K.HIST, color);
     }
 
     setFormats(formats) {
-        this[$].$formats(formats).$onColorsSet();
+        this[$].$formats(formats).$setColors();
     }
 }
 

@@ -42,8 +42,8 @@ lint:
 
 # run the static analyzer for EGO review guidelines
 [group('debug')]
-audit: zip
-    uvx shexli --format json "{{ _builddir }}/$({{ whoami() }}).zip"
+audit:
+    @uvx shexli@latest --format json "{{ _builddir }}/$({{ whoami() }}).zip"
 
 alias debug := debug-local
 # debug extension with a local session

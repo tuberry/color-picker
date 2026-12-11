@@ -32,17 +32,10 @@ export const held = (x, m) => x.get_state().values().drop(1).some(y => y & m); /
 export const drop = (o, ks) => T.unit(ks ?? Object.keys(o)).forEach(k => ruin(T.steal(o, k)));
 export const view = (v, ...ws) => ws.forEach(w => w && !T.xnor(v, w.visible) && (v ? w.show() : w.hide())); // NOTE: https://github.com/tc39/proposal-optional-chaining-assignment
 export const open = uri => Gio.AppInfo.launch_default_for_uri(uri, global.create_app_launch_context(0, -1));
-export const app = id => (a => a && apps().find(x => x === a) || null)(Shell.AppSystem.get_default().lookup_app(id));
 export const temp = () => `${GLib.get_user_runtime_dir()}/gnome-shell/extensions/${me().uuid}`[$_](it => GLib.mkdir_with_parents(it, 0o700));
 export const copy = (text, primary) => St.Clipboard.get_default().set_text(primary ? St.ClipboardType.PRIMARY : St.ClipboardType.CLIPBOARD, text);
-export const paste = primary => new Promise((resolve, reject) => St.Clipboard.get_default().get_text(primary ? St.ClipboardType.PRIMARY
-    : St.ClipboardType.CLIPBOARD, (_c, x) => x ? resolve(x) : reject(Error('empty'))));
-
-export function* apps() {
-    let appDisplay = Main.overview._overview._controls._appDisplay;
-    yield* Object.values(appDisplay._appFavorites.getFavoriteMap());
-    for(let item of appDisplay.getAllItems()) item.view ? yield* item.view.getAllItems().values().map(x => x.app) : yield item.app;
-}
+export const app = id => (x => x && Main.timeLimitsManager._parentalControlsManager.shouldShowApp(x.appInfo) ? x : null)(Shell.AppSystem.get_default().lookup_app(id));
+export const paste = primary => new Promise(r => St.Clipboard.get_default().get_text(primary ? St.ClipboardType.PRIMARY : St.ClipboardType.CLIPBOARD, (_c, x) => x && r(x)));
 
 export function cursor([x, y] = global.get_pointer()) {
     let tracker = global.backend.get_cursor_tracker(),
@@ -126,6 +119,12 @@ export class Source {
     static Keys = class extends this {
         constructor(gset, key, callback, enable) {
             super(() => Main.wm.addKeybinding(key, gset, Meta.KeyBindingFlags.NONE, Shell.ActionMode.ALL, callback), () => Main.wm.removeKeybinding(key), enable);
+        }
+    };
+
+    static Idle = class extends this {
+        constructor(callback, enable = false) {
+            super(() => GLib.idle_add_once(GLib.PRIORITY_DEFAULT, () => { delete this[hub]; callback(); }), GLib.source_remove, enable);
         }
     };
 
@@ -222,8 +221,8 @@ export class Setting {
 
     constructor(gset, migration) {
         this[hub] = T.str(gset) ? new Gio.Settings({schema: gset}) : gset;
-        migration?.[$_](({[hub]: ver = -1}) => { if(ver < parseInt(Config.PACKAGE_VERSION.split('.')[0]) - 2) throw Error('Obsolete migration'); })[$]
-            .forEach(([old, neo, endo = T.id]) => this[hub].get_user_value(old)?.[$_](it => this[hub].set_value(neo, endo(it))))
+        migration?.[$_](({[hub]: ver = -1}) => { if(parseInt(Config.PACKAGE_VERSION.split('.')[0]) - ver > 4) throw Error('Obsolete migration'); })[$]
+            .forEach(([old, neo, cast]) => this[hub].get_user_value(old)?.[$_](it => cast ? this.set(neo, cast(it.recursiveUnpack())) : this[hub].set_value(neo, it)))
             .forEach(([old]) => this[hub].reset(old));
     }
 
@@ -244,19 +243,17 @@ export class Setting {
 
     tie(host, ...rest) {
         Source.tie(host, new Source.Handler(this[hub],
-            ...T.chunk(rest, x => x && typeof x !== 'function').flatMap(([ring, cast, post]) =>
+            ...T.chunk(rest, x => x && typeof x !== 'function').flatMap(([ring, fuse, post]) =>
                 T.unit(ring, Object.values).flatMap(args => {
-                    let [keys, turn, back, init] = T.unit(args);
+                    let [keys, cast, sync] = T.unit(args);
                     let [key, field = keys] = T.unit(keys);
                     if(key in host) throw Error(`Key conflict: ${key}`);
                     let call = (f, x) => (v => v === undefined ? x : v)(f(x, key)),
                         pipe = (f, g) => f ? () => call(f, g()) : g, // NOTE: https://github.com/tc39/proposal-pipeline-operator
-                        read = pipe(turn, () => this[hub].get_value(field).recursiveUnpack()),
-                        load = (() => (host[key] = read()))[$].call();
-                    if(init) return [];
-                    let sync = [post, cast, back, load].reduceRight((p, x) => pipe(x, p));
-                    return [`changed::${field}`, () => void sync()];
-                })[$_](() => cast?.()))));
+                        mold = pipe(cast, () => this[hub].get_value(field).recursiveUnpack()),
+                        load = (() => (host[key] = mold()))[$].call();
+                    return sync === false ? [] : [`changed::${field}`, [T.nop, post, fuse, sync, load].reduceRight((p, x) => pipe(x, p))];
+                })[$_](() => fuse?.()))));
         return this;
     }
 }

@@ -81,7 +81,7 @@
         </key>
         <key type="i" name="preview-radius">
             <range min="0" max="10"/>
-            <default>1</default>
+            <default>0</default>
             <summary>preview loupe radius increment (10 + x)</summary>
         </key>
         <key type="u" name="default-format">
