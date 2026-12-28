@@ -22,7 +22,7 @@ msgstr "Apagar"
 
 #: src/ui.js:266
 msgid "Click or press ENTER to commit changes"
-msgstr "Clique ou pressione ENTER para aplicar as alterações"
+msgstr "Clique ou prima ENTER para aplicar as alterações"
 
 #. no 'always-show-image'
 #: src/prefs.js:72
@@ -31,7 +31,7 @@ msgstr "(Chave)"
 
 #: src/prefs.js:83
 msgid "Press any keys."
-msgstr "Pressione qualquer tecla."
+msgstr "Prima qualquer tecla."
 
 #: src/prefs.js:128
 msgid "MSG"
@@ -67,11 +67,11 @@ msgstr "copiar para a área de transferência após escolher a cor"
 
 #: src/prefs.js:139 src/extension.js:647
 msgid "Default format"
-msgstr ""
+msgstr "Formato predefinido"
 
 #: src/prefs.js:139
 msgid "hex here means poundless HEX such as “8fd0da”"
-msgstr ""
+msgstr "aqui, hex significa HEX sem cardinal, como “8fd0da”"
 
 #: src/prefs.js:140
 msgid "Shortcut to pick"
@@ -86,9 +86,8 @@ msgid "Notification style"
 msgstr "Estilo de notificação"
 
 #: src/prefs.js:141
-#, fuzzy
 msgid "notify the color after picking"
-msgstr "copiar para a área de transferência após escolher a cor"
+msgstr "notificar a cor após a escolher"
 
 #: src/prefs.js:142
 msgid "Persistent mode"
@@ -116,11 +115,11 @@ msgstr "botão direiro para abrir o menú"
 
 #: src/extension.js:343
 msgid "Others"
-msgstr ""
+msgstr "Outros"
 
 #: src/extension.js:352
 msgid "Read from clipboard"
-msgstr ""
+msgstr "Ler da área de transferência"
 
 #: src/extension.js:748
 #, javascript-format
